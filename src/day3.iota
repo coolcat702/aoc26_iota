@@ -1,0 +1,44 @@
+module Main is
+
+import file std/str.iota
+import file std/search.iota
+import file std/hashset.iota
+
+type Point  = Int * Int end
+type Forest = HashSet Point end
+
+let turn : Point -> Point = match (x * y) -> (neg y * x) end end end
+
+let trees : List String -> List Point
+    = fn rs -> flat_map (match
+        (i * r) -> map (pair i ~ fst) (filter (eq '#' ~ rst) (idxed r)) end
+    end) (idxed rs) end
+with idxed a : List a -> List (Int * a)
+    = join (zip ~ range 0 ~ len)
+end
+
+let square : Forest -> Point -> Point -> Bool
+    = fn f, p, q -> [q, p] > map (on_pair add < turn < on_pair sub q p) > Search:all (flip HashSet:member f) end
+end
+
+let count : Forest -> (Point -> Bool) -> List Point -> Int
+    = fn f, c, ts -> foldl add 0 (map (fn p ->
+        ts > filter (c ~ flip (on_pair sub) p) > Search:count (square f p) end
+    ) ts) end
+end
+
+let solve : (Point -> Bool) -> List Point -> Int
+    = fn c, ts -> count (HashSet:from_list ts) c ts end
+end
+
+let part1 : List Point -> Int = solve < fork and (ls 0 ~ fst) (eq 0 ~ rst) end
+let part2 : List Point -> Int = solve < fork and (ls 0 ~ fst) (lse 0 ~ rst) end
+
+let main : IO Unit
+    = read_file "inputs/day3.txt"
+    > map (trees ~ Str:lines ~ or_else "" ~ get_right)
+    > bind fn ts ->
+        println (part1 ts) > then
+      < println (part2 ts)
+    end
+end

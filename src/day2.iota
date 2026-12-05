@@ -1,0 +1,28 @@
+module Main is
+
+import file std/str.iota
+
+let color : Char -> Int
+    = or_else 0 ~ index_of "roygbv"
+end
+
+let distance : String -> Int
+    = hops ~ map color ~ Str:trim
+with hops : List Int -> Int
+    = fn stops -> foldl add 0 (zip_with hop (List:Cons (0 * stops)) stops) end
+with hop : Int -> Int -> Int
+    = fn a, b -> succ (mod (add 5 < sub b a) 6) end
+end
+
+let rearrange : String -> String
+    = fn program -> flat_map (flip filter program ~ eq) "rvbgyo" end
+end
+
+let main : IO Unit
+    = read_file "inputs/day2.txt"
+    > map (or_else "" ~ get_right)
+    > bind fn s ->
+        println (distance s) > then
+      < println (distance < rearrange s)
+    end
+end

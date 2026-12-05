@@ -1,0 +1,34 @@
+module Main is
+
+import file std/str.iota
+import file std/search.iota
+
+let groups : Int -> String -> String -> Bool
+    = fn n, g, l ->
+        cond (Search:any (eq '!') g) Bool:False
+      < cond (eq [] l) Bool:True
+      < groups n (zip_with merge g (take n l)) (drop n l)
+    end
+with merge : Char -> Char -> Char
+    = fn a, b -> cond (eq a '?') b (cond (or (eq b '?') (eq a b)) a '!') end
+end
+
+let shortest : String -> Int
+    = fn c ->
+        range 1 (len c)
+      > Search:find (fn n -> groups n (take n c) (drop n c) end)
+      > or_else < len c
+    end
+end
+
+let part1 : List String -> Int = foldl add 0 ~ map shortest end
+let part2 : List String -> Int = shortest ~ flatten end
+
+let main : IO Unit
+    = read_file "inputs/day4.txt"
+    > map (Str:lines ~ or_else "" ~ get_right)
+    > bind fn t ->
+          println (part1 t) > then
+        < println (part2 t)
+    end
+end

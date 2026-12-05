@@ -1,0 +1,26 @@
+module Main is
+
+import file std/str.iota
+import file std/sort.iota
+
+let solve : (Int -> Int -> Bool) -> String -> Int
+    = fn cmp ->
+        foldl mul 1
+      ~ take 3
+      ~ (map fst ~ Sort:sort_by (over cmp rst) ~ Sort:counts)
+      ~ map (or_else 0 ~ parse)
+      ~ Str:lines
+    end
+end
+
+let part1 : String -> Int = solve gre end
+let part2 : String -> Int = solve lse end
+
+let main : IO Unit
+    = read_file "inputs/day1.txt"
+    > map (or_else "" ~ get_right)
+    > bind fn s ->
+          println (part1 s) > then
+        < println (part2 s)
+    end
+end
