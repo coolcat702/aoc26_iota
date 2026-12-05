@@ -1,0 +1,103 @@
+module Main is
+
+import file std/hashset.iota
+import file std/str.iota
+import file std/search.iota
+import file std/sort.iota
+
+type Button =
+    Append String
+  + Times Int
+  + Divide Int
+  + Replace (String * String)
+  + Octal
+  + Backspace
+end
+
+let number : String -> Int = or_else 0 ~ parse end
+
+let octal : Int -> Int
+    = fn n -> cond (lse n 7) n (add (mul 10 (octal (div n 8))) (mod n 8)) end
+end
+
+let press : Button -> Int -> Int
+    = match
+        Button:Append s, n        -> number (append (show n) s) end
+        Button:Times a, n         -> mul n a end
+        Button:Divide a, n        -> div n a end
+        Button:Replace (a * b), n -> number (Str:replace a b (show n)) end
+        Button:Octal, n           -> octal n end
+        Button:Backspace, n       -> div n 10 end
+    end
+end
+
+let screen_press : Button -> Int -> Int
+    = fn b, n -> capped n (press b n) end
+with capped : Int -> Int -> Int
+    = fn n, m -> cond (lse m 9999) m n end
+end
+
+let classify : String -> Button
+    = match
+        "oct" -> Button:Octal end
+        "bksp" -> Button:Backspace end
+        List:Cons ('*' * n) -> Button:Times (number n) end
+        List:Cons ('/' * n) -> Button:Divide (number n) end
+        s -> cond (Str:contains "->" s) (replace (Str:split_str "->" s)) (Button:Append s) end
+    end
+with replace : List String -> Button
+    = fn parts -> Button:Replace (Search:nth_or 0 "" parts * Search:nth_or 1 "" parts) end
+end
+
+let iterate a
+    : Int -> (a -> a) -> a -> a
+    = fn n, f, x -> cond (lse n 0) x (iterate (pred n) f (f x)) end
+end
+
+let until a
+    : (a -> Bool) -> (a -> a) -> a -> a
+    = fn p, f, x -> cond (p x) x (until p f (f x)) end
+end
+
+type Frontier = HashSet Int * List Int end
+
+let start : Frontier = (HashSet:from_list [0] * [0]) end
+
+let fresh : (Button -> Int -> Int) -> List Button -> HashSet Int -> List Int -> List Int
+    = fn pressed, bs, seen, frontier -> Sort:sort_unique
+      < filter (not ~ flip HashSet:member seen)
+      < flat_map (fn n -> map (flip pressed n) bs end) frontier
+    end
+end
+
+let advance : (Button -> Int -> Int) -> List Button -> Frontier -> Frontier
+    = fn pressed, bs, frontier ->
+        grown (fst frontier) (fresh pressed bs (fst frontier) (rst frontier))
+    end
+with grown : HashSet Int -> List Int -> Frontier
+    = fn seen, new -> (foldl (flip HashSet:insert) seen new * new) end
+end
+
+let within : Int -> List Button -> HashSet Int
+    = fn rounds, bs -> fst (iterate rounds (advance press bs) start) end
+end
+
+let forever : List Button -> HashSet Int
+    = fn bs -> fst (until (eq [] ~ rst) (advance screen_press bs) start) end
+end
+
+let total : (List Button -> HashSet Int) -> String -> Int
+    = fn reach -> foldl add 0 ~ HashSet:to_list ~ reach ~ map button ~ Str:words end
+with button : String -> Button
+    = fn tok -> classify (take (sub (len tok) 2) (drop 1 tok)) end
+end
+
+let part1 : String -> Int = total (within 3) end
+let part2 : String -> Int = total forever end
+
+let main
+    : IO Unit
+    = read_file "inputs/day5.txt"
+    > map (or_else "" ~ get_right)
+    > bind fn text -> println (part1 text) > then < println (part2 text) end
+end
