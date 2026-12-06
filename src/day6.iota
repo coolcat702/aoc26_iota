@@ -1,0 +1,167 @@
+module Main is
+
+import file std/hashmap.iota
+import file std/hashset.iota
+import file std/str.iota
+import file std/search.iota
+import file std/sort.iota
+
+type Lights = HashMap Int (List Int) end
+type Point  = Int * Int end
+type Wave   = HashSet Int * List Int end
+
+instance Addable (a * b) is
+    let add (a : Addable) (b : Addable) : (a * b) -> (a * b) -> (a * b) = on_pair add end
+end
+
+instance Subable (a * b) is
+    let sub (a : Subable) (b : a * b) : (a * b) -> (a * b) -> (a * b) = on_pair sub end
+end
+
+let number : String -> Int = or_else 0 ~ parse end
+
+# store edges x2 bc graph is undirected
+let wires : String -> List (Int * Int)
+    = listed ~ Str:split '-'
+with listed : List String -> List (Int * Int)
+    = match
+        List:Cons (light * List:Cons (others * _)) ->
+            flat_map (fn other -> [(number light * number other), (number other * number light)] end)
+                     (Str:split ',' others)
+        end
+        _ -> [] end
+    end
+end
+
+let lights : List String -> Lights
+    = fn manual -> HashMap:map_values Sort:dedup
+      < HashMap:from_list_with append (map (fn w -> (fst w * [rst w]) end) (flat_map wires manual))
+    end
+end
+
+let advance : Lights -> Wave -> Wave
+    = match g, (s * l) ->
+        grown s < Sort:sort_unique
+              < filter (not ~ flip HashSet:member s)
+              < flat_map (flip (HashMap:get_or []) g) l end
+    end
+with grown : HashSet Int -> List Int -> Wave
+    = fn seen, new -> (foldl (flip HashSet:insert) seen new * new) end
+end
+
+let levels : Lights -> Wave -> List (List Int)
+    = fn graph, found ->
+        cond (eq [] (rst found)) [] (List:Cons (rst found * levels graph (advance graph found)))
+    end
+end
+
+let reach : Lights -> Int -> List (List Int)
+    = fn graph, light -> levels graph (HashSet:from_list [light] * [light]) end
+end
+
+let furthest : List (List Int) -> Int
+    = Search:nth_or 0 0 ~ or_else [] ~ Search:last
+end
+
+let border : Lights -> Wave
+    = fn graph -> wave (filter (fewer_than_four graph) (HashMap:keys graph)) end
+with fewer_than_four : Lights -> Int -> Bool
+    = fn graph, light -> lse (len (HashMap:get_or [] light graph)) 3 end
+with wave : List Int -> Wave
+    = fn ids -> (HashSet:from_list ids * ids) end
+end
+
+let middle : Lights -> Int
+    = fn graph -> furthest (levels graph (border graph)) end
+end
+
+let part1 : String -> Int = middle ~ lights ~ Str:lines end
+
+let corners : Lights -> List Int
+    = fn graph -> filter (fn light -> eq 2 (len (HashMap:get_or [] light graph)) end) (HashMap:keys graph) end
+end
+
+let neither : Int -> Int -> Int -> Bool
+    = fn a, b, c -> nor (eq c a) (eq c b) end
+end
+
+let side_corners : Lights -> Point
+    = fn graph -> beside graph (Search:nth_or 0 0 (corners graph)) end
+with beside : Lights -> Int -> Point
+    = fn graph, a ->
+        (a * Search:nth_or 0 0 (filter (neither a (furthest (reach graph a))) (corners graph)))
+    end
+end
+
+let steps : List (List Int) -> Int -> Int
+    = fn walk, light -> or_else 0 (Search:find_index (Search:any (eq light)) walk) end
+end
+
+# coordinates are distances from two ref points at adj corners
+# each movement changes them in a consistent way so it works as a system
+let grid : Lights -> Int -> Point
+    = fn graph -> across (side_corners graph) graph end
+with across : Point -> Lights -> Int -> Point
+    = fn ends, graph, light ->
+        (steps (reach graph (fst ends)) light * steps (reach graph (rst ends)) light)
+    end
+end
+
+let det : Point -> Point -> Int
+    = fn a, b -> sub (mul (fst a) (rst b)) (mul (rst a) (fst b)) end
+end
+
+let scale : Int -> Point -> Point
+    = fn k, v -> (mul k (fst v) * mul k (rst v)) end
+end
+
+let shrink : Int -> Point -> Point
+    = fn k, v -> (div (fst v) k * div (rst v) k) end
+end
+
+# three non-collinear corresponding points determine an affine transform:
+#   p1 -> grid(1)
+#   p2 -> grid(2)
+#   p3 -> grid(3)
+#
+# any point can be expressed as a linear combination of the two basis vectors from point 1 to points 2 and 3
+#
+# the same coefficients apply in the actual coordinate system
+let place : Point -> Point -> Point -> (Int -> Point) -> Int -> Point
+    = fn p1, p2, p3, at, light ->
+        mixed p1 (sub p2 p1) (sub p3 p1)
+              (sub (at 2) (at 1)) (sub (at 3) (at 1)) (sub (at light) (at 1))
+    end
+with mixed : Point -> Point -> Point -> Point -> Point -> Point -> Point
+    = fn p1, s12, s13, g12, g13, w ->
+        # need to solve:
+        #   w = a * g12 + b * g13
+        #
+        # By cramer's rule:
+        #   a = det(w, g13) / det(g12, g13)
+        #   b  = det(g12, w) / det(g12, g13)
+        #
+        # apply those to the actual vectors s12 and s13, then translate by p1
+        add p1 (shrink (det g12 g13)
+                       (add (scale (det w g13) s12) (scale (det g12 w) s13)))
+    end
+end
+
+let format : Point -> String
+    = fn p -> append (show (fst p)) (append "," (show (rst p))) end
+end
+
+let part2 : String -> String
+    = fn text ->
+        format (place (47 * 30) (29 * 59) (56 * 35) (grid (lights (Str:lines text))) 2026)
+    end
+end
+
+let main : IO Unit
+    = read_file "inputs/day6.txt"
+    > map (or_else "" ~ get_right)
+    > bind fn text ->
+        println (part1 text) > then
+      < println (part2 text)
+    end
+end
