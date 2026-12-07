@@ -1,0 +1,189 @@
+module Main is
+
+import file std/hashmap.iota
+import file std/str.iota
+import file std/search.iota
+
+type Point = Int * Int end
+
+type Rule =
+    At Point
+  + From (String * Point)
+  + Between (String * String)
+end
+
+type Entry = String * Rule end
+
+# the sum of (coeff * location) equals a point
+# both coords share the coeff, so a single elimination solves x and y together.
+type Terms = List (String * Int) end
+type Row = Terms * Point end
+
+# one equation per pivot location
+# a stored equation may still mention pivots added later
+type Basis = HashMap String Row end
+
+let signed : String -> Int
+    = match
+        List:Cons ('-' * digits) -> sub 0 (number digits) end
+        List:Cons ('+' * digits) -> number digits end
+        digits                   -> number digits end
+    end
+with number : String -> Int
+    = or_else 0 ~ parse end
+
+let word : Int -> List String -> String
+    = flip Search:nth_or "" end
+
+let point : String -> Point
+    = coordinates ~ Str:split ',' end
+
+let coordinates : List String -> Point
+    = fork pair (signed ~ word 0) (signed ~ word 1) end
+
+let rule : List String -> Rule
+    = ap shaped (word 2) end
+
+let shaped : List String -> String -> Rule
+    = fn ws, kind ->
+        cond (eq "at" kind)
+            (Rule:At < point < word 3 ws)
+      < cond (eq "between" kind)
+            (Rule:Between (word 3 ws * word 5 ws))
+            (Rule:From (word 4 ws * point kind))
+    end
+end
+
+let instruction : List String -> Entry = fork pair (word 0) rule end
+
+# n = p,  n - o = d,  2n - a - b = 0
+let equation : Entry -> Row
+    = match
+        (n * Rule:At p)            -> ([(n * 1)] * p) end
+        (n * Rule:From (o * d))    -> ([(n * 1), (o * -1)] * d) end
+        (n * Rule:Between (a * b)) -> ([(n * 2), (a * -1), (b * -1)] * (0 * 0)) end
+    end
+end
+
+let gcd : Int -> Int -> Int
+    = fn a, b -> cond (eq b 0) a (gcd b (mod a b)) end
+end
+
+let coef : String -> Terms -> Int
+    = fn k, ts -> or_else 0 (map rst (Search:find (eq k ~ fst) ts)) end
+end
+
+# use gcd to keep numbers small without needing fractions
+let shrink : Row -> Row
+    = fn r ->
+        divided (foldl gcd (gcd (abs (fst (rst r))) (abs (rst (rst r)))) (map (abs ~ rst) (fst r))) r
+    end
+end
+
+let divided : Int -> Row -> Row
+    = fn g, r ->
+        cond (eq g 0) r
+            (map (fn t -> (fst t * div (rst t) g) end) (fst r)
+             * (div (fst (rst r)) g * div (rst (rst r)) g))
+    end
+end
+
+let blend : Int -> Point -> Int -> Point -> Point
+    = fn x, p, y, q ->
+        (add (mul x (fst p)) (mul y (fst q)) * add (mul x (rst p)) (mul y (rst q)))
+    end
+end
+
+let scaled : Int -> Row -> String -> Int
+    = fn x, r, k -> mul x (coef k (fst r)) end
+end
+
+# x*r1 + y*r2
+let combine : Int -> Row -> Int -> Row -> Row
+    = fn x, r1, y, r2 ->
+        shrink (filter (neq 0 ~ rst)
+                       (map (fn k -> (k * add (scaled x r1 k) (scaled y r2 k)) end)
+                            (Search:unique (map fst (append (fst r1) (fst r2)))))
+                * blend x (rst r1) y (rst r2))
+    end
+end
+
+# remove location `k` from `r`, using eqn `p` that pivots on it
+let cancel : String -> Row -> Row -> Row
+    = fn k, p, r ->
+        cond (eq 0 (coef k (fst r))) r
+      < combine (coef k (fst p)) r (neg (coef k (fst r))) p
+    end
+end
+
+let eliminate : Basis -> Row -> String -> Row
+    = fn basis, row, k -> or_else row (map (flip (cancel k) row) (HashMap:get k basis)) end
+end
+
+let reduce : Basis -> Row -> Row
+    = fn basis, row -> foldl (eliminate basis) row (map fst (fst row)) end
+end
+
+# each round only brings in pivots added later than the one it replaced, so this stops
+let closed : Basis -> Row -> Row
+    = fn basis, row ->
+        cond (Search:any (flip HashMap:member basis ~ fst) (fst row))
+            (closed basis (reduce basis row))
+            row
+    end
+end
+
+# store an equation: the first location left in it becomes its pivot
+let absorb : Basis -> Row -> Basis
+    = fn basis, row -> pin basis (shrink (closed basis row)) end
+end
+
+let pin : Basis -> Row -> Basis
+    = fn basis, row -> place basis row (fst row) end
+end
+
+let place : Basis -> Row -> Terms -> Basis
+    = match
+        basis, _, []                  -> basis end
+        basis, row, List:Cons (t * _) -> HashMap:insert (fst t) row basis end
+    end
+end
+
+let solved : String -> Basis
+    = foldl absorb HashMap:empty ~ map (equation ~ instruction ~ Str:words) ~ Str:lines
+end
+
+let known : String -> Maybe Row -> Maybe Point
+    = match
+        n, Maybe:Val (List:Cons (t * []) * v) ->
+            cond (eq n (fst t))
+                (Maybe:Val (div (fst v) (rst t) * div (rst v) (rst t)))
+                Maybe:Nil
+        end
+        _, _ -> Maybe:Nil end
+    end
+end
+
+# The name's own equation is solved against all the others, not against itself.
+let locate : String -> Basis -> Maybe Point
+    = fn name, basis ->
+        known name (map (shrink ~ closed (HashMap:remove name basis))
+                        (HashMap:get name basis))
+    end
+end
+
+let format : Point -> String = fork append (show ~ fst) (append "," ~ show ~ rst) end
+let answer : String -> Basis -> String = (format ~ or_else (0 * 0) ~) ~ locate end
+
+let part1 : Basis -> String = answer "SHOVEL" end
+let part2 : Basis -> String = answer "X" end
+
+let main : IO Unit
+    = read_file "inputs/day7.txt"
+    > map (or_else "" ~ get_right)
+    > map solved
+    > bind fn basis ->
+        println (part1 basis) > then
+      < println (part2 basis)
+    end
+end
