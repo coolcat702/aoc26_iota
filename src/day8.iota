@@ -1,0 +1,95 @@
+module Main is
+
+import file std/str.iota
+
+# Int is 32 bits, so positions are Floats (exact whole numbers up to 2^53)
+
+let len_after : Float -> Float -> Float
+    = fn l0, k -> add l0 (mul 0.5 (mul k (add k 1.0))) end
+end
+
+let upper : Float -> Float -> Float -> Float
+    = fn l0, p, hi -> cond (lse p (len_after l0 hi)) hi (upper l0 p (mul hi 2.0)) end
+end
+
+# build the largest k with len_after k < p bit by bit, the answer is k + 1
+let descend : Float -> Float -> Float -> Float -> Float
+    = fn l0, p, k, bit ->
+        cond (ls bit 1.0) (add k 1.0)
+      < cond (ls (len_after l0 (add k bit)) p)
+            (descend l0 p (add k bit) (mul bit 0.5))
+            (descend l0 p k (mul bit 0.5))
+    end
+end
+
+let find_step : Float -> Float -> Float
+    = fn l0, p -> descend l0 p 0.0 (upper l0 p 1.0) end
+end
+
+let first_char : Maybe Char -> Char
+    = or_else '?'
+end
+
+let char_at : String -> Float -> Float -> Char
+    = fn seed, l0, p ->
+        cond (lse p l0)
+            (first_char (head (drop (pred (float_to_int p)) seed)))
+            (char_from seed l0 p (find_step l0 p))
+    end
+end
+
+# position p was written by step k, as its jth letter
+let char_from
+    : String -> Float -> Float -> Float -> Char
+    = fn seed, l0, p, k ->
+        char_at seed l0 (sub (mul 2.0 k) (sub p (len_after l0 (sub k 1.0))))
+    end
+end
+
+let letters
+    : String -> Float -> Float -> Int -> String
+    = fn seed, l0, p, n ->
+        cond (lse n 0) []
+      < List:Cons (char_at seed l0 p * letters seed l0 (add p 1.0) (pred n))
+    end
+end
+
+let last_word
+    : String -> String
+    = foldl (flip const) "" ~ Str:words
+end
+
+let answer
+    : Float -> String -> Maybe Float -> Maybe Int -> String
+    = match
+        offset, seed, Maybe:Val start, Maybe:Val length ->
+            letters seed (int_to_float (len seed)) (add offset start) length end
+        _, _, _, _ -> "could not parse the numbers" end
+    end
+end
+
+let run
+    : Float -> List String -> String
+    = match
+        offset, List:Cons (seed * List:Cons (start * List:Cons (length * []))) ->
+            answer offset (last_word seed) (parse (last_word start)) (Str:parse_int (last_word length)) end
+        _, _ -> "expected three lines: seed, password start, password length" end
+    end
+end
+
+let password
+    : Float -> String -> String
+    = fn offset, text -> run offset (filter (fn l -> not (Str:is_empty (Str:trim l)) end) (Str:lines text)) end
+end
+
+let part1 : String -> String = password 0.0 end
+let part2 : String -> String = password 100000000000000.0 end
+
+let main : IO Unit
+    = read_file "inputs/day8.txt"
+    > map (or_else "" ~ get_right)
+    > bind fn s ->
+        println (part1 s) > then
+      < println (part2 s)
+    end
+end
